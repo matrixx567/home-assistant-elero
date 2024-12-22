@@ -6,6 +6,7 @@ import logging
 
 import homeassistant.helpers.config_validation as cv
 import serial
+import time
 import voluptuous as vol
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from serial.tools import list_ports
@@ -119,6 +120,12 @@ PAYLOAD_UP = 0x20
 PAYLOAD_UP_TEXT = "Up"
 PAYLOAD_VENTILATION_POS_TILTING = 0x24
 PAYLOAD_VENTILATION_POS_TILTING_TEXT = "Tilt/ventilation"
+
+PAYLOAD_BUTTON_RELEASED = 0x00
+PAYLOAD_BUTTON_RELEASED_TEXT = "ButtonReleased"
+# Only UP and DOWN buttons send button released events to indicate short and
+# long button pressed (important for light)
+# https://github.com/ioBroker/AdapterRequests/issues/60#issuecomment-909977445
 
 # Easy response lengths.
 RESPONSE_LENGTH_CHECK = 6
@@ -422,7 +429,10 @@ class EleroTransmitter(object):
             self.__get_up_command(channel),
             channel,
             RESPONSE_LENGTH_SEND,
+            ign_response=True
         )
+        
+        self.button_released(channel)
 
     def __get_down_command(self, channel):
         """Create a hex list to Close command."""
@@ -446,7 +456,10 @@ class EleroTransmitter(object):
             self.__get_down_command(channel),
             channel,
             RESPONSE_LENGTH_SEND,
+            ign_response=True
         )
+
+        self.button_released(channel)
 
     def __get_stop_command(self, channel):
         """Create a hex list to the Stop command."""
@@ -471,6 +484,35 @@ class EleroTransmitter(object):
             channel,
             RESPONSE_LENGTH_SEND,
         )
+
+
+    def __get_button_released_command(self, channel):
+        """Create a hex list to the Button released command."""
+        int_list = [
+            BYTE_HEADER,
+            BYTE_LENGTH_5,
+            COMMAND_SEND,
+            self.__set_upper_channel_bits(channel),
+            self.__set_lower_channel_bits(channel),
+            PAYLOAD_BUTTON_RELEASED,
+        ]
+        return int_list
+
+    def button_released(self, channel):
+        """Send release button event for UP and DOWN button
+
+        Should be received an answer "Easy Act" with in 4 seconds.
+        """
+
+        time.sleep(0.15) # used before process the second command because
+                         # first sent command doesn't wait for serial response
+        self.__process_command(
+            PAYLOAD_BUTTON_RELEASED_TEXT,
+            self.__get_button_released_command(channel),
+            channel,
+            RESPONSE_LENGTH_SEND,
+        )
+
 
     def __get_intermediate_command(self, channel):
         """Create a hex list to the intermediate command."""
@@ -520,7 +562,7 @@ class EleroTransmitter(object):
             RESPONSE_LENGTH_SEND,
         )
 
-    def __process_command(self, command_text, int_list, channel, resp_length):
+    def __process_command(self, command_text, int_list, channel, resp_length, ign_response=False):
         """Ensure the recursive func handling."""
         int_list.append(self.__calculate_checksum(*int_list))
         bytes_data = self.__create_serial_data(int_list)
@@ -533,15 +575,21 @@ class EleroTransmitter(object):
                     if not self._serial.is_open:
                         self._serial.open()
                     self._serial.write(bytes_data)
+                    _LOGGER.debug(
+                        f"Send '{command_text}' command to the transmitter: "
+                        f"'{self._serial_number}' ch: '{channel}' serial command: "
+                        f"'{bytes_data}'"
+                    )
+                if ign_response:
+                    break
+                else:
                     ser_resp = self._serial.read(resp_length)
+                    
                 if ser_resp:
                     resp = self.__parse_response(ser_resp, channel)
                     rsp = resp["status"]
                     chs = resp["chs"]
                     _LOGGER.debug(
-                        f"Send '{command_text}' command to the transmitter: "
-                        f"'{self._serial_number}' ch: '{channel}' serial command: "
-                        f"'{bytes_data}' serial response: '{ser_resp}' "
                         f"response: '{rsp}' from ch(s): '{chs}' "
                         f"attempt: '{attempt}'."
                     )
@@ -689,7 +737,10 @@ class EleroRemoteTransmitter(EleroTransmitter):
         url = f"socket://{self._address}"
         # https://pyserial.readthedocs.io/en/latest/url_handlers.html#urls
         try:
-            self._serial = serial.serial_for_url(url)
+            self._serial = serial.serial_for_url(url,
+                timeout=2,
+                write_timeout=2,
+                )
             _LOGGER.info(
                     f"Elero Transmitter Stick is remotely connected to '{self._address}' "
                     f"with serial number: '{self._serial_number}'."
