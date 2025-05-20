@@ -1,0 +1,7 @@
+- platform: elero
+  lights:
+    guestroom:
+        serial_number: 00000000
+        name: 'guestroom'
+        channel: 2
+        support_brightness: false

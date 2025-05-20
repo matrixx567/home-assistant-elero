@@ -103,6 +103,14 @@ cover:
       device_class: <type of your cover device>
       supported_features:
           - <feature>
+
+light:
+  - platform: elero
+    lights:
+      <name of your light or place or room>:
+      name: <name of your cover device>
+      channel: <channel number of your cover device>
+      support_brightness: false
 ```
 
 
@@ -150,6 +158,12 @@ supported features:
         - close_tilt
         - stop_tilt
         - set_tilt_position (unsupported yet)
+
+support_brightness:
+    description: Set if light support brightness control. Brightness will be controlled by light effects
+    required: false
+    type: bool
+    default: false
 {% endconfiguration %}
 
 

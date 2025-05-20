@@ -155,7 +155,7 @@ CONFIG_SCHEMA = vol.Schema(
         DOMAIN: vol.Schema(
             {
                 vol.Optional(CONF_TRANSMITTERS): [ELERO_TRANSMITTER_SCHEMA],
-                vol.Optional(CONF_REMOTE_TRANSMITTERS): [ELERO_REMOTE_TRANSMITTER_SCHEMA] 
+                vol.Optional(CONF_REMOTE_TRANSMITTERS): [ELERO_REMOTE_TRANSMITTER_SCHEMA]
             }
         ),
     },
@@ -254,15 +254,15 @@ class EleroTransmitters(object):
         """Find remote transmitters."""
 
         _LOGGER.debug("Connect Elero remote transmitters")
-        
+
         if not config:  # No remote transmitters configured
             return
-        
+
         for remote_config in config:
             _LOGGER.debug(f"Try to connect to remote transmitter "
-                          f"'{remote_config[CONF_TRANSMITTER_SERIAL_NUMBER]} with " 
+                          f"'{remote_config[CONF_TRANSMITTER_SERIAL_NUMBER]} with "
                           f"address '{remote_config[CONF_REMOTE_TRANSMITTERS_ADDRESS]}'")
-            
+
             serial_number = remote_config[CONF_TRANSMITTER_SERIAL_NUMBER]
             address = remote_config[CONF_REMOTE_TRANSMITTERS_ADDRESS]
 
@@ -308,7 +308,7 @@ class EleroTransmitter(object):
         self._learned_channels = {}
 
         self._threading_lock = threading.Lock()
-        
+
     def init_serial(self):
         """Setup serial connection and get learned channels from the transmitter."""
 
@@ -428,10 +428,9 @@ class EleroTransmitter(object):
             PAYLOAD_UP_TEXT,
             self.__get_up_command(channel),
             channel,
-            RESPONSE_LENGTH_SEND,
-            ign_response=True
+            RESPONSE_LENGTH_SEND
         )
-        
+
         self.button_released(channel)
 
     def __get_down_command(self, channel):
@@ -456,7 +455,6 @@ class EleroTransmitter(object):
             self.__get_down_command(channel),
             channel,
             RESPONSE_LENGTH_SEND,
-            ign_response=True
         )
 
         self.button_released(channel)
@@ -503,9 +501,6 @@ class EleroTransmitter(object):
 
         Should be received an answer "Easy Act" with in 4 seconds.
         """
-
-        time.sleep(0.15) # used before process the second command because
-                         # first sent command doesn't wait for serial response
         self.__process_command(
             PAYLOAD_BUTTON_RELEASED_TEXT,
             self.__get_button_released_command(channel),
@@ -562,7 +557,7 @@ class EleroTransmitter(object):
             RESPONSE_LENGTH_SEND,
         )
 
-    def __process_command(self, command_text, int_list, channel, resp_length, ign_response=False):
+    def __process_command(self, command_text, int_list, channel, resp_length):
         """Ensure the recursive func handling."""
         int_list.append(self.__calculate_checksum(*int_list))
         bytes_data = self.__create_serial_data(int_list)
@@ -580,11 +575,9 @@ class EleroTransmitter(object):
                         f"'{self._serial_number}' ch: '{channel}' serial command: "
                         f"'{bytes_data}'"
                     )
-                if ign_response:
-                    break
-                else:
+
                     ser_resp = self._serial.read(resp_length)
-                    
+
                 if ser_resp:
                     resp = self.__parse_response(ser_resp, channel)
                     rsp = resp["status"]
@@ -711,19 +704,19 @@ class EleroTransmitter(object):
 
 class EleroRemoteTransmitter(EleroTransmitter):
     """Representation of a remotely connected Elero Centero USB Transmitter Stick.
-    
+
        Using ser2net
-    
+
     """
     def __init__(self, serial_number, address):
-        
+
         self._address = address
         super().__init__(None, serial_number, None, None, None, None, )
 
-    
+
     def init_serial(self):
         """Setup serial connection and get learned channels from the transmitter."""
-        
+
         # Setup the serial connection to the transmitter.
         self.init_serial_port()
         # Get the learned channels from the transmitter.
